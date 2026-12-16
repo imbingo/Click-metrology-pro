@@ -1,45 +1,57 @@
-name: Restore Stage 1 source snapshot
+name: Import Click Metrology Pro Stage 1 sources
 
 on:
   push:
     paths:
-      - 'baseline/stage1_source.json.xz.b64'
+      - 'ClickMetrologyPro_V2_0_Stage1.zip'
+      - 'baseline/ClickMetrologyPro_V2_0_Stage1.zip'
 
 permissions:
   contents: write
 
 jobs:
-  extract-source:
+  unpack:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Restore original source files
+      - name: Extract the original Stage 1 source tree
         shell: bash
         run: |
           python - <<'PY'
-          import base64
-          import json
-          import lzma
           from pathlib import Path
+          from zipfile import ZipFile
 
-          encoded = Path("baseline/stage1_source.json.xz.b64").read_text(encoding="ascii").strip()
-          files = json.loads(lzma.decompress(base64.b64decode(encoded)).decode("utf-8"))
-          for name, source in files.items():
-              path = Path(name)
-              if path.is_absolute() or ".." in path.parts:
-                  raise ValueError("Unsafe path: " + name)
-              path.parent.mkdir(parents=True, exist_ok=True)
-              path.write_text(source, encoding="utf-8", newline="")
-              print("Restored", path)
+          archive = Path("ClickMetrologyPro_V2_0_Stage1.zip")
+          if not archive.exists():
+              archive = Path("baseline/ClickMetrologyPro_V2_0_Stage1.zip")
+          if not archive.exists():
+              raise FileNotFoundError("Stage 1 source ZIP not found")
+          prefix = "ClickMetrologyPro_V2_0_Stage1/"
+          with ZipFile(archive) as z:
+              for info in z.infolist():
+                  if info.is_dir():
+                      continue
+                  name = info.filename
+                  if not info.flag_bits & 0x800:
+                      name = name.encode("cp437").decode("utf-8")
+                  if not name.startswith(prefix):
+                      raise ValueError("Unexpected archive path: " + name)
+                  relative = Path(name[len(prefix):])
+                  if relative.is_absolute() or ".." in relative.parts:
+                      raise ValueError("Unsafe source path: " + str(relative))
+                  dest = Path.cwd() / relative
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(z.read(info))
+                  print("Restored", relative)
           PY
-      - name: Commit restored source tree
+      - name: Commit import
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "feat: restore complete Click Metrology Pro V2.0 Stage 1 sources"
+            git commit -m "feat: import Click Metrology Pro V2.0 Stage 1 source"
             git push
           fi
