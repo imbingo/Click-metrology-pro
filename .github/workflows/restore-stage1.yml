@@ -1,0 +1,45 @@
+name: Restore Stage 1 source snapshot
+
+on:
+  push:
+    paths:
+      - 'baseline/stage1_source.json.xz.b64'
+
+permissions:
+  contents: write
+
+jobs:
+  extract-source:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore original source files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import lzma
+          from pathlib import Path
+
+          encoded = Path("baseline/stage1_source.json.xz.b64").read_text(encoding="ascii").strip()
+          files = json.loads(lzma.decompress(base64.b64decode(encoded)).decode("utf-8"))
+          for name, source in files.items():
+              path = Path(name)
+              if path.is_absolute() or ".." in path.parts:
+                  raise ValueError("Unsafe path: " + name)
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_text(source, encoding="utf-8", newline="")
+              print("Restored", path)
+          PY
+      - name: Commit restored source tree
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "feat: restore complete Click Metrology Pro V2.0 Stage 1 sources"
+            git push
+          fi
