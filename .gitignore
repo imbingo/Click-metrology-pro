@@ -1,0 +1,32 @@
+# Python / Qt
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# Local data and operator-specific setup
+.env
+.env.*
+!.env.example
+config.local.*
+*.local.json
+local_config/
+logs/
+outputs/
+results/
+measurements/
+*.log
+*.xlsx
+*.csv
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
